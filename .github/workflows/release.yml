@@ -2,7 +2,6 @@
 #
 #   release published     -> QuipExporter-<version>.dmg attached to that release
 #   manual run (tag)      -> same, for an existing release (re-publish an old one)
-#   PR touching this file -> dry run; the .dmg is a workflow artifact (Actions tab)
 #
 # Without signing secrets the app is signed ad hoc, so the first launch on
 # another Mac needs right-click > Open. Add these repository (or organization)
@@ -16,8 +15,8 @@
 #
 # Optional: PERFCT_INK_DEPLOY_TOKEN (a fine-grained token with Contents
 # read/write on perfect-ink/perfectink.org) rebuilds perfectink.org right after the
-# upload, so the new download link shows up immediately instead of at the
-# site's next scheduled rebuild.
+# upload, so the new download link shows up. The site has no scheduled rebuild,
+# so without this token a release only appears after the site's next deploy.
 name: Release
 
 on:
@@ -28,8 +27,6 @@ on:
       tag:
         description: Existing release tag to build and attach to
         required: true
-  pull_request:
-    paths: [.github/workflows/release.yml]
 
 permissions:
   contents: write
@@ -65,6 +62,10 @@ jobs:
           if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="0.0.0-${GITHUB_SHA::7}"; fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           xcodebuild -version
+
+      - name: Test
+        run: |
+          make test-quick
 
       - name: Build
         run: |
@@ -163,6 +164,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PERFCT_INK_DEPLOY_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then echo "PERFCT_INK_DEPLOY_TOKEN not set; the site picks this up at its next scheduled rebuild."; exit 0; fi
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::PERFCT_INK_DEPLOY_TOKEN not set; perfectink.org shows this release after its next deploy."; exit 0; fi
           gh api repos/perfect-ink/perfectink.org/dispatches -f event_type=app-released \
             -f "client_payload[repo]=$GITHUB_REPOSITORY" -f "client_payload[tag]=$TAG"
